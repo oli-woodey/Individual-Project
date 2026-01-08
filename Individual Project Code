@@ -1,0 +1,84 @@
+Lx = 10000;  %Defining some of the given values
+Lz = 800;
+x0 = Lx/4;
+z0 = 150;
+A = 0.5;
+U0 = 80;
+vt = 1.5;
+sigmax = 50;
+sigmaz = 40;
+gridptsx = 1000;   %number of grid points in x direction
+gridptsz = 1000;   %number of grid points in z direction
+dx = Lx/gridptsx;  %spaces between x points
+dz = Lz/gridptsz;  %spaces between z points
+x = (0:gridptsx-1)*dx;  %x axis as a vector
+z = (0:gridptsz-1)*dz;  %z axis as a vector
+z = z(:);
+
+[X, Z] = meshgrid(x, z);  %2D space for plotting
+
+f = -A.*exp(-(X-x0).^2/(2*sigmax^2)).*exp(-(Z-z0).^2/(2*sigmaz^2));
+f_hat = fft(f, [], 2)/gridptsx; %taking FT of f in x
+
+w_hat = zeros(gridptsz, gridptsx); %place holder for FT of w
+kvals = (2*pi/Lx)*(0:gridptsx-1); %vector containing wavenums for each fourier mode
+
+for kval = 1:gridptsx   
+    k = kvals(kval);
+    fk = f_hat(:, kval);
+
+    r = zeros(gridptsz, 1);  %initialising RHS vector r
+    r(1) = 0;  %setting the first entry of vector r using BCs
+    r(2:end-1) = (fk(3:end)-fk(1:end-2))/2*dz; %setting the general element of r
+    r(end) = 0; %setting the last r entry to respect the BCs
+
+    a = (U0 - 2*i*k*vt)/(dz^2);
+    b = -(2*(U0 - 2*i*k*vt))/(dz^2) - U0*k^2;
+    center = b*ones(gridptsz, 1); %the diagonal of the matrix Ak
+    abovediag = a*ones(gridptsz-1, 1); %the entries above/below the diag of Ak as a vector
+    Ak = diag(center)+diag(abovediag, 1)+diag(abovediag, -1); %setting up the matrix Ak
+    Ak(1, 1) = 1; %respect BCs
+    Ak(1, 2) = 0; %respect BCs
+    Ak(end, end-1) = -1; %respect BCs
+    Ak(end, end) = 1; %respect BCs
+
+    w_hat(:, kval) = Ak\r;  %computing FT of w using Ak and b
+end
+
+w = real(ifft(w_hat, [], 2)*gridptsx); %inverse FT to get w itself
+
+w_plot = w;
+z_full = z;
+
+[Xg, Zg] = meshgrid(x, z_full); %correct matching grid
+
+figure;
+contourf(Xg, Zg, w_plot, 40, 'LineColor', 'none'); %plotting u(x, z)
+colorbar;
+xlabel('x (m)');
+ylabel('z (m)');
+title('w(x, z)');
+set(gca, 'YDir', 'normal');
+fontsize(20, "points")
+
+dw_dz = zeros(gridptsz, gridptsx);  %initialising dw_dz as a zero matrix
+dw_dz(2:end-1, :) = (w(3:end, :)-w(1:end-2, :))/(2*dz); %setting middle entries using centered difference
+dw_dz(1, :) = (w(2, :)-w(1, :))/dz; %applying the z=0 boundary condition
+dw_dz(end, :) = 0; %applying the z=H boudary condition
+u = zeros(gridptsz, gridptsx); %initialising u as a matrix
+for j = 1:gridptsz  %looping over all z 
+    for i = 2:gridptsx %looping over all x, excluding x=1 since u(:, 1)=0
+        u(j, i) = u(j, i-1)-0.5*(dw_dz(j, i)+dw_dz(j, i-1))*dx; %integration using trapezium rule
+    end
+end
+u=u-mean(u,2);
+u_plot = u; %plotting u
+
+figure;
+contourf(Xg, Zg, u_plot, 40, 'LineColor', 'none');  %plotting u(x, z)
+colorbar;
+xlabel('x (m)');
+ylabel('z (m)');
+title('u(x, z)');
+set(gca, 'YDir', 'normal');
+fontsize(20, "points") % Increase the font size to 16 points
